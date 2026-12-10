@@ -16,6 +16,16 @@ The dashboard opens at http://localhost:8501. Data is downloaded on start (and w
 
 ## What it shows
 
+### Simple view (default)
+
+The dashboard opens with one answer in plain words, like a traffic light. For example:
+
+> 🔴 **Today: don't trade.** Prices are going up, but the next 2 weeks look warmer than normal, so people heat less. These two disagree. The weekly gas report comes out today. **When signals disagree, the best move is to wait.** 👉 Check again tomorrow, after today's report.
+
+Below it are four cards (market mood, how much it moves, gas in stock, weather), each with a **?** to hover for an explanation, a 3-month price chart, and a lesson of the day chosen from the situation. Turn on **Expert mode** in the sidebar to see everything below.
+
+### Expert mode
+
 At the top, every visit starts with **today's decision**. A panel runs 6 checks and shows ✓ or ✕ for each, then a verdict: **NO TRADE**, **PAPER LONG** or **PAPER SHORT**. When a trade passes, the panel also shows entry, stop, target and size.
 
 | # | Check | Passes when |
@@ -90,6 +100,7 @@ ngdash/indicators.py  SMA, RSI, MACD, ATR, 20-day high/low
 ngdash/fundamentals.py storage vs 5-year average, seasonality
 ngdash/weather.py     degree days, 10-year normals, forecast vs normal
 ngdash/decision.py    the 6-check decision panel
+ngdash/plain.py       plain-language simple view (answer, cards, lesson)
 ngdash/signal.py      score, bias and plain-language reasons
 ngdash/backtest.py    no-look-ahead backtest
 ngdash/risk.py        position sizing

@@ -10,7 +10,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from ngdash import backtest, data, decision, fundamentals, indicators, journal, risk, signal, weather
+from ngdash import (backtest, data, decision, fundamentals, indicators, journal, plain, risk,
+                    signal, weather)
 
 st.set_page_config(page_title="NG Desk", page_icon="🔥", layout="wide")
 
@@ -76,6 +77,35 @@ table.evidence td.num { font-family: "IBM Plex Mono", monospace; font-variant-nu
   font-weight: 600; white-space: nowrap; border: 1px solid currentColor; }
 .chip.good { color: %(good)s; } .chip.bad { color: %(bad)s; } .chip.neutral { color: %(muted)s; }
 .grp { color: %(muted)s; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.simple-head { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: baseline;
+  margin-bottom: 1rem; }
+.simple-head .brand { font-size: 1.4rem; font-weight: 700; }
+.simple-head .brand span { color: %(accent)s; }
+.simple-head .meta { color: %(muted)s; }
+.answer { display: flex; gap: 1.1rem; background: %(panel)s; border: 1px solid %(line)s;
+  border-radius: 10px; padding: 1.2rem 1.4rem; max-width: 60rem; }
+.answer .light { flex: none; width: 3.2rem; height: 3.2rem; border-radius: 50%%;
+  background: var(--tone); box-shadow: 0 0 22px var(--tone); margin-top: .2rem; }
+.answer .say { font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
+.answer ul { margin: .6rem 0 .4rem 1.1rem; padding: 0; line-height: 1.55; font-size: 1.02rem; }
+.answer .rule { font-weight: 700; margin-top: .3rem; font-size: 1.05rem; }
+.answer .next { margin-top: .7rem; color: %(muted)s; }
+.answer .next b { color: %(text)s; }
+.plan-simple { margin-top: .7rem; max-width: 60rem; padding: .7rem 1rem; border-radius: 8px;
+  border: 1px dashed %(good)s; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .8rem;
+  margin: 1.2rem 0 .3rem; }
+.card { background: %(panel)s; border: 1px solid %(line)s; border-top: 4px solid var(--tone);
+  border-radius: 8px; padding: .8rem 1rem; }
+.card .t { color: %(muted)s; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+.card .q { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem;
+  border-radius: 50%%; border: 1px solid %(muted)s; font-size: .7rem; cursor: help;
+  text-transform: none; margin-left: .2rem; }
+.card .v { font-size: 1.3rem; font-weight: 700; margin: .25rem 0; }
+.card .x { color: %(muted)s; font-size: .9rem; line-height: 1.4; }
+.lesson { margin-top: .6rem; padding: .9rem 1.1rem; border-radius: 8px; background: %(panel)s;
+  border-left: 4px solid %(warn)s; max-width: 60rem; }
+.lesson .t { font-weight: 700; margin-bottom: .2rem; }
 .section-title { font-size: 1.05rem; font-weight: 600; margin: 1.2rem 0 .4rem; }
 </style>
 """ % TOKENS, unsafe_allow_html=True)
@@ -139,18 +169,21 @@ last_date = comp.index[-1]
 # ------------------------------------------------------------------ sidebar: my setup
 
 with st.sidebar:
-    st.subheader("My trading setup")
-    st.caption("Used by the decision checklist and the risk calculator.")
-    account = st.number_input("Account size ($)", min_value=100.0, value=10_000.0, step=500.0,
-                              key="acct")
-    risk_pct = st.slider("Risk per trade (%)", 0.25, 3.0, 1.0, 0.25, key="risk_pct")
-    instrument = st.selectbox("Instrument", list(risk.INSTRUMENTS), key="instrument")
-    spec = risk.INSTRUMENTS[instrument]
-    if spec["multiplier"] is None:
-        multiplier = st.number_input("Value of a 1.00 move per unit (from your broker)",
-                                     min_value=0.01, value=1.0, step=1.0, key="cfd_mult")
-    else:
-        multiplier = spec["multiplier"]
+    expert = st.toggle("Expert mode", value=False, key="expert",
+                       help="Off: one simple answer in plain words. On: every check, chart, "
+                            "backtest and tool.")
+    with st.expander("My trading setup", expanded=expert):
+        st.caption("Used by the decision and the risk calculator.")
+        account = st.number_input("Account size ($)", min_value=100.0, value=10_000.0,
+                                  step=500.0, key="acct")
+        risk_pct = st.slider("Risk per trade (%)", 0.25, 3.0, 1.0, 0.25, key="risk_pct")
+        instrument = st.selectbox("Instrument", list(risk.INSTRUMENTS), key="instrument")
+        spec = risk.INSTRUMENTS[instrument]
+        if spec["multiplier"] is None:
+            multiplier = st.number_input("Value of a 1.00 move per unit (from your broker)",
+                                         min_value=0.01, value=1.0, step=1.0, key="cfd_mult")
+        else:
+            multiplier = spec["multiplier"]
     st.divider()
     st.caption("Data — prices: %s · storage: %s · weather: %s" % (price_src, storage_src, wx_src))
     if st.button("Refresh data", width="stretch"):
@@ -172,6 +205,61 @@ else:
 ws = weather.summary(wx) if wx is not None else None
 dec = decision.evaluate(today, today["score"], date.today(), next_release, account, risk_pct,
                         multiplier, spec["unit"], entry=inst_price, atr=inst_atr)
+
+# ------------------------------------------------------------------ simple view (default)
+
+if not expert:
+    light, sentence = plain.answer(dec)
+    bullets, rule = plain.reasons(dec, today, date.today(), next_release)
+    tone_color = {"green": GOOD, "red": BAD}[light]
+    st.markdown(
+        '<div class="simple-head"><span class="brand">NG <span>Desk</span></span>'
+        '<span class="meta">Natural gas · price %.2f $ · %s</span></div>'
+        % (today["Close"], last_date.strftime("%A %d %B")), unsafe_allow_html=True)
+    st.markdown(
+        '<div class="answer" style="--tone:%s"><div class="light"></div><div>'
+        '<div class="say">%s</div><ul>%s</ul><div class="rule">%s</div>'
+        '<div class="next">👉 Check again: <b>%s</b></div></div></div>'
+        % (tone_color, html.escape(sentence),
+           "".join("<li>%s</li>" % html.escape(b) for b in bullets), html.escape(rule),
+           html.escape(plain.next_check(dec, date.today(), next_release))),
+        unsafe_allow_html=True)
+    if dec["side"]:
+        st.markdown('<div class="plan-simple">Practice plan: %s at <b>%.2f</b>, exit if wrong at '
+                    '<b>%.2f</b>, take profit at <b>%.2f</b>, size <b>%d %s</b> (%s).</div>'
+                    % ("buy" if dec["side"] == "LONG" else "sell", dec["entry"], dec["stop"],
+                       dec["target"], dec["units"], spec["unit"] + "s", html.escape(instrument)),
+                    unsafe_allow_html=True)
+
+    tone_css = {"up": GOOD, "down": BAD, "flat": MUTED}
+    st.markdown('<div class="cards">%s</div>' % "".join(
+        '<div class="card" style="--tone:%s"><div class="t">%s <span class="q" title="%s">?</span>'
+        '</div><div class="v">%s</div><div class="x">%s</div></div>'
+        % (tone_css[c["tone"]], html.escape(c["title"]), html.escape(c["help"]),
+           html.escape(c["value"]), html.escape(c["text"]))
+        for c in plain.cards(today, storage.iloc[-1], date.today())), unsafe_allow_html=True)
+    st.caption("Green = pushes the price up · Red = pushes the price down or a warning · "
+               "Hover over ? for an explanation.")
+
+    d3 = comp[comp.index >= last_date - pd.Timedelta(days=92)]
+    move = 100 * (d3["Close"].iloc[-1] / d3["Close"].iloc[0] - 1)
+    fig = go.Figure(go.Scatter(x=d3.index, y=d3["Close"], mode="lines",
+                               line=dict(color=GOOD if move >= 0 else BAD, width=3),
+                               fill="tozeroy", fillcolor="rgba(91,156,255,.06)",
+                               hovertemplate="%{x|%d %b}: %{y:.2f} $<extra></extra>"))
+    fig.update_yaxes(range=[d3["Low"].min() * 0.95, d3["High"].max() * 1.03], title="$ per unit")
+    fig.update_layout(height=320, showlegend=False,
+                      title="Price over the last 3 months: %+.0f%% %s"
+                      % (move, "📈" if move >= 0 else "📉"))
+    chart(fig)
+
+    st.markdown('<div class="lesson"><div class="t">💡 What I learned today</div>%s</div>'
+                % html.escape(plain.lesson(dec, today, date.today(), next_release)),
+                unsafe_allow_html=True)
+    st.caption("Want the details (all checks, charts, backtest, risk calculator, journal)? "
+               "Turn on **Expert mode** in the sidebar.")
+    st.stop()
+
 
 # ------------------------------------------------------------------ header + decision strip
 

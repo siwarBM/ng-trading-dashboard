@@ -128,3 +128,18 @@ def test_decision_blocks_target_behind_recent_high():
     from ngdash import decision
     d = decision.evaluate(_row(high20=3.2), 60, "2026-12-07", "2026-12-17", 10_000, 1, 1)
     assert d["verdict"] == "NO TRADE" and "high blocks the target" in d["headline"]
+
+
+def test_plain_view_today_like_situation():
+    from ngdash import decision, plain
+    row = _row(comp_weather_forecast=-1.0, score=-15.0)
+    d = decision.evaluate(row, -15, "2026-12-10", "2026-12-10", 10_000, 1, 1, "share")
+    assert plain.answer(d) == ("red", "Today: don't trade.")
+    bullets, rule = plain.reasons(d, row, "2026-12-10", "2026-12-10")
+    assert "disagree" in bullets[0] and "report comes out today" in bullets[1]
+    assert rule == "When signals disagree, the best move is to wait."
+    assert plain.next_check(d, "2026-12-10", "2026-12-10") == "tomorrow, after today's report"
+    cards = plain.cards(row, {"vs_avg5_pct": 2.6}, "2026-12-10")
+    assert [c["value"] for c in cards][0] == "😐 Mixed"
+    assert cards[2]["value"] == "A bit more than usual" and cards[2]["tone"] == "down"
+    assert "Big reports" in plain.lesson(d, row, "2026-12-10", "2026-12-10")
