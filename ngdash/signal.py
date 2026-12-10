@@ -17,6 +17,7 @@ import pandas as pd
 
 from .fundamentals import month_bias_series, storage_on_price_dates
 from .indicators import add_indicators
+from .weather import components_on_price_dates
 
 THRESHOLD = 25
 
@@ -29,16 +30,26 @@ COMPONENTS = {
     "storage_level": (1.5, "fundamental", "Storage vs 5-year average"),
     "storage_surprise": (1.0, "fundamental", "Last weekly change vs normal"),
     "seasonality": (0.5, "fundamental", "Seasonality of this month"),
+    "weather_forecast": (1.5, "weather", "Next 14 days weather vs normal"),
+    "weather_recent": (0.5, "weather", "Last 7 days weather vs normal"),
 }
-GROUPS = {"all": None, "technical": "technical", "fundamental": "fundamental"}
+GROUPS = {"all": None, "technical": "technical", "fundamental": "fundamental",
+          "weather": "weather"}
 
 
-def compute_components(prices, storage):
-    """Frame indexed like prices: indicator columns, storage columns, comp_* in [-1, 1]."""
+def compute_components(prices, storage, weather=None):
+    """Frame indexed like prices: indicator columns, storage columns, comp_* in [-1, 1].
+
+    weather: daily degree-day frame from weather.get_weather(), or None to skip.
+    """
     df = add_indicators(prices)
     st = storage_on_price_dates(df, storage)
     df = df.join(st)
     df["month_bias_pct"] = month_bias_series(prices)
+    if weather is not None:
+        df["wx_recent_diff"], df["wx_forecast_diff"] = components_on_price_dates(df, weather)
+    else:
+        df["wx_recent_diff"] = df["wx_forecast_diff"] = np.nan
 
     sign = lambda s: np.sign(s).where(s.notna())  # noqa: E731
     df["comp_trend_short"] = sign(df["Close"] - df["sma50"])
@@ -51,6 +62,9 @@ def compute_components(prices, storage):
     # injection smaller (or withdrawal bigger) than the 5-year norm = bullish
     df["comp_storage_surprise"] = (-df["change_surprise_bcf"] / 20).clip(-1, 1)
     df["comp_seasonality"] = (df["month_bias_pct"] / 5).clip(-1, 1)
+    # colder (winter) or hotter (summer) than normal = more gas burned = bullish
+    df["comp_weather_forecast"] = (df["wx_forecast_diff"] / 50).clip(-1, 1)
+    df["comp_weather_recent"] = (df["wx_recent_diff"] / 30).clip(-1, 1)
     return df
 
 
@@ -113,4 +127,16 @@ def explain(row):
     m = row.get("month_bias_pct")
     add("seasonality", "Not enough history for this month." if pd.isna(m) else
         "Over the past 10 years this calendar month returned %+.1f%% on average." % m)
+
+    def wx_text(diff, days, kind):
+        if pd.isna(diff):
+            return ("Forecast only exists for today (past forecasts are not archived)."
+                    if kind == "forecast" else "No weather data for this date.")
+        word = "more" if diff > 0 else "less"
+        return ("%s %d days: %.0f degree days %s than normal, i.e. %s heating/cooling demand "
+                "than usual (%s)." % ("Forecast for the next" if kind == "forecast" else "The last",
+                                      days, abs(diff), word, word,
+                                      "bullish" if diff > 0 else "bearish"))
+    add("weather_forecast", wx_text(row.get("wx_forecast_diff"), 14, "forecast"))
+    add("weather_recent", wx_text(row.get("wx_recent_diff"), 7, "recent"))
     return out

@@ -19,7 +19,8 @@ The dashboard opens at http://localhost:8501. Data is downloaded on start (and w
 | Tab | What it does |
 |---|---|
 | **Today** | Price, typical daily move (ATR) and next EIA report date. A score from −100 to +100 gives the bias (**BULLISH / BEARISH / WAIT**), with a table explaining each piece of evidence. Charts: price with 50/200-day averages, RSI, and score history. |
-| **Fundamentals** | US gas storage against the 5-year average and range. Average return by calendar month. |
+| **Weather** | Gas-weighted heating and cooling degree days for 11 US cities: the last 45 days observed and the 16-day forecast, compared with the 10-year normal. |
+| **Storage & seasons** | US gas storage against the 5-year average and range. Average return by calendar month. |
 | **Backtest** | What following the signal would have done since a chosen date, compared with buy & hold. Choose the evidence used (technical, fundamental or all), the threshold, and long-only or long/short. |
 | **Risk calculator** | Position size so that hitting the stop-loss costs at most X % of the account. Covers UNG, NG and QG futures, and CFDs. Suggests the stop (2 × ATR) and the target (2 × the risk). |
 | **Paper journal** | Open and close practice trades with a written reason and lesson. Shows win rate, P&L and average R. Stored only in `data/journal.csv`. |
@@ -38,6 +39,8 @@ Each piece of evidence gives a value from −1 (bearish) to +1 (bullish). The sc
 | Storage vs 5-year average | fundamental | 1.5 | below average (−10 % → +1) |
 | Last weekly change vs 5-year norm | fundamental | 1.0 | smaller injection or bigger withdrawal than usual (20 Bcf → ±1) |
 | Seasonality of the month | fundamental | 0.5 | month rose on average in the past 10 years (+5 % → +1) |
+| Next 14 days weather vs normal | weather | 1.5 | forecast colder (winter) or hotter (summer) than normal (+50 degree days → +1) |
+| Last 7 days weather vs normal | weather | 0.5 | the past week was colder or hotter than normal (+30 degree days → +1) |
 
 The bias is BULLISH at a score of +25 or more, BEARISH at −25 or less, and WAIT otherwise.
 
@@ -54,11 +57,14 @@ From 2018-01-02 to 2026-12-10, long-only, all evidence, 0.05 % cost per change:
 
 The technical-only and fundamental-only versions also lost money. **This simple rule set is not a trading system.** It summarises the evidence, and the decision is still yours. The rules were deliberately not tuned to improve this result: rules fitted to past data usually fail on new data (overfitting).
 
+Weather from 2019 to 2026, long-only, lost 77.5 %, while buy & hold gained 30.5 %. In the backtest, weather can only use the *past* 7 days, because old 14-day forecasts are not archived. The market already knows past weather, so this result is expected. The forecast, which is what traders actually watch, enters the score for today only.
+
 Caveat: `NG=F` joins successive monthly contracts. The price jumps at each roll are not real gains or losses, so backtest numbers are approximate.
 
 ## Data sources
 
 - Prices: Yahoo Finance through [`yfinance`](https://github.com/ranaroussi/yfinance) (`NG=F`, `UNG`).
+- Weather: [Open-Meteo](https://open-meteo.com/) forecast and historical archive (free, no key). Degree days use base 65 °F and approximate gas-use weights for Chicago, New York, Detroit, Boston, Philadelphia, Dallas, Houston, Minneapolis, Pittsburgh, Columbus and Atlanta.
 - Storage: [EIA Weekly Natural Gas Storage Report](https://ir.eia.gov/ngs/ngs.html): full history (`ngshistory.xls`) and next release date (`wngsr.csv`).
 
 ## Structure
@@ -68,6 +74,7 @@ app.py                Streamlit dashboard
 ngdash/data.py        downloads + offline cache
 ngdash/indicators.py  SMA, RSI, MACD, ATR, 20-day high/low
 ngdash/fundamentals.py storage vs 5-year average, seasonality
+ngdash/weather.py     degree days, 10-year normals, forecast vs normal
 ngdash/signal.py      score, bias and plain-language reasons
 ngdash/backtest.py    no-look-ahead backtest
 ngdash/risk.py        position sizing
@@ -77,6 +84,5 @@ tests/                pytest (~/ng-dashboard-env/bin/python -m pytest tests)
 
 ## Ideas for later
 
-- Weather: heating and cooling degree-day forecasts (the main short-term driver).
 - Analysts' consensus for the weekly storage report, to measure the real surprise.
 - Testing the score as a filter (for example, only take long trades when it is not bearish) instead of as a signal.

@@ -80,3 +80,23 @@ def test_journal_round_trip(tmp_path):
     j = journal.load(path)
     assert j.loc[0, "pnl"] == 10 and j.loc[0, "r_multiple"] == 1
     assert journal.stats(j)["win_rate_pct"] == 100
+
+
+def test_degree_days():
+    from ngdash import weather
+    temps = pd.DataFrame({c: [30.0, 65.0, 80.0] for c in weather.CITIES},
+                         index=pd.date_range("2024-01-01", periods=3))
+    dd = weather.degree_days(temps)
+    assert list(dd["hdd"].round(6)) == [35, 0, 0]
+    assert list(dd["cdd"].round(6)) == [0, 0, 15]
+
+
+def test_weather_normal_uses_only_past_years():
+    from ngdash import weather
+    idx = pd.date_range("2010-01-01", "2024-12-31")
+    base = pd.DataFrame({"hdd": 10.0, "cdd": 0.0, "tdd": 10.0}, index=idx)
+    changed = base.copy()
+    changed.loc["2024-06-01":, ["hdd", "tdd"]] = 99.0  # freak weather later in the year
+    a, b = weather.add_normals(base), weather.add_normals(changed)
+    assert np.allclose(a.loc["2024", "tdd_normal"], b.loc["2024", "tdd_normal"])
+    assert np.allclose(a.loc["2024", "tdd_normal"].dropna(), 10.0)

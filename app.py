@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from ngdash import backtest, data, fundamentals, journal, risk, signal
+from ngdash import backtest, data, fundamentals, journal, risk, signal, weather
 
 st.set_page_config(page_title="NG Dashboard", page_icon="🔥", layout="wide")
 
@@ -25,8 +25,12 @@ def load_all():
     prices, price_src = data.get_prices("NG=F")
     storage, next_release, storage_src = data.get_storage()
     storage = fundamentals.add_five_year_stats(storage)
-    comp = signal.compute_components(prices, storage)
-    return prices, storage, next_release, comp, price_src, storage_src
+    try:
+        wx, wx_src = weather.get_weather()
+    except RuntimeError as exc:  # the rest of the dashboard still works without weather
+        wx, wx_src = None, "unavailable (%s)" % exc
+    comp = signal.compute_components(prices, storage, wx)
+    return prices, storage, next_release, comp, price_src, storage_src, wx, wx_src
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -38,7 +42,7 @@ def load_ung():
 
 
 try:
-    prices, storage, next_release, comp, price_src, storage_src = load_all()
+    prices, storage, next_release, comp, price_src, storage_src, wx, wx_src = load_all()
 except RuntimeError as exc:
     st.error("Could not load data: %s. Check your internet connection and reload." % exc)
     st.stop()
@@ -53,7 +57,7 @@ with st.sidebar:
     st.header("NG Dashboard")
     st.caption("Natural gas (Henry Hub, NYMEX front month NG=F)")
     st.write("Last price date: **%s**" % last_date.date())
-    st.write("Prices: %s  \nStorage: %s" % (price_src, storage_src))
+    st.write("Prices: %s  \nStorage: %s  \nWeather: %s" % (price_src, storage_src, wx_src))
     if st.button("Refresh data"):
         st.cache_data.clear()
         st.rerun()
@@ -61,8 +65,9 @@ with st.sidebar:
     st.warning("Learning tool, not financial advice. Natural gas is very volatile; "
                "practise with paper trades before using real money.")
 
-tab_today, tab_fund, tab_bt, tab_risk, tab_journal, tab_learn = st.tabs(
-    ["Today", "Fundamentals", "Backtest", "Risk calculator", "Paper journal", "Learn"])
+tab_today, tab_wx, tab_fund, tab_bt, tab_risk, tab_journal, tab_learn = st.tabs(
+    ["Today", "Weather", "Storage & seasons", "Backtest", "Risk calculator", "Paper journal",
+     "Learn"])
 
 
 # ------------------------------------------------------------------ helpers
@@ -138,6 +143,56 @@ with tab_today:
                     width="stretch")
 
 
+# ------------------------------------------------------------------ Weather
+
+with tab_wx:
+    if wx is None:
+        st.warning("Weather data is unavailable right now: %s" % wx_src)
+    else:
+        ws = weather.summary(wx)
+        st.markdown("**Weather drives gas demand.** Cold days mean heating; hot days mean air "
+                    "conditioning, and power plants burn gas to supply it. *Degree days* measure "
+                    "that demand: each degree (°F) a day's mean temperature is below 65 °F counts "
+                    "as one heating degree day (HDD), each degree above as one cooling degree day "
+                    "(CDD).")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Next 14 days: forecast demand", "%.0f degree days" % ws["next14_tdd"],
+                  "%+.0f vs normal (%.0f)" % (ws["next14_diff"], ws["next14_normal"]))
+        c2.metric("Last 7 days: actual demand", "%.0f degree days" % ws["past7_tdd"],
+                  "%+.0f vs normal (%.0f)" % (ws["past7_diff"], ws["past7_normal"]))
+        verdict = ("colder/hotter than normal: more gas demand (bullish)" if ws["next14_diff"] > 10
+                   else "milder than normal: less gas demand (bearish)" if ws["next14_diff"] < -10
+                   else "close to normal: little weather effect")
+        c3.metric("Forecast reading", "🟢 Bullish" if ws["next14_diff"] > 10 else
+                  "🔴 Bearish" if ws["next14_diff"] < -10 else "⚪ Neutral",
+                  verdict, delta_color="off")
+
+        today_ts = pd.Timestamp(date.today())
+        w = wx[wx.index >= today_ts - pd.Timedelta(days=45)].dropna(subset=["tdd"])
+        obs, fc = w[~w["forecast"]], w[w["forecast"]]
+        fig = go.Figure()
+        fig.add_trace(go.Bar(x=obs.index, y=obs["tdd"], name="Observed",
+                             marker_color=C_PRICE))
+        fig.add_trace(go.Bar(x=fc.index, y=fc["tdd"], name="Forecast",
+                             marker_color="rgba(59,91,146,0.45)"))
+        fig.add_trace(go.Scatter(x=w.index, y=w["tdd_normal"], name="Normal (10-year)",
+                                 line=dict(color=C_SMA200, width=2, dash="dash")))
+        fig.add_vline(x=today_ts, line_dash="dot", line_color=C_AVG)
+        fig.update_layout(height=380, title="Daily gas-weighted degree days (HDD + CDD)",
+                          yaxis_title="degree days", hovermode="x unified", bargap=0.15,
+                          margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=1.1))
+        st.plotly_chart(fig, width="stretch")
+
+        fc_temps = wx[(wx.index > today_ts) & (wx.index <= today_ts + pd.Timedelta(days=14))]
+        st.caption("Gas-weighted average of %d US cities (%s). Weights approximate each region's "
+                   "gas use and are a learning simplification, not an official index. Forecast "
+                   "accuracy drops after about 7 days, so the second week can change a lot. "
+                   "Source: Open-Meteo." % (len(weather.CITIES), ", ".join(weather.CITIES)))
+        if len(fc_temps):
+            st.caption("Forecast gas-weighted mean temperature over the next %d days: %.1f °F."
+                       % (len(fc_temps), fc_temps["temp_f"].mean()))
+
+
 # ------------------------------------------------------------------ Fundamentals
 
 with tab_fund:
@@ -189,7 +244,9 @@ with tab_bt:
     st.markdown("**Would following the signal have made money?** Each day at the close: "
                 "BULLISH → hold long the next day, BEARISH → short (or stay out), WAIT → stay out.")
     c1, c2, c3, c4 = st.columns(4)
-    group = c1.selectbox("Evidence used", ["all", "technical", "fundamental"])
+    group = c1.selectbox("Evidence used", ["all", "technical", "fundamental", "weather"],
+                         help="Weather in the backtest uses only the last 7 days' observed "
+                              "weather: past 14-day forecasts are not archived.")
     allow_short = c2.toggle("Allow short trades", value=False)
     threshold = c3.slider("Threshold", 5, 75, signal.THRESHOLD, 5)
     start = c4.date_input("Start", date(2018, 1, 1), min_value=comp.index[0].date(),
@@ -393,6 +450,14 @@ with tab_learn:
 - **Season.** Winter contracts usually carry a premium; spring (shoulder season, little heating or
   cooling) is often weak.
 - **Supply and exports.** Higher production pushes prices down; more LNG exports push them up.
+
+### Weather and degree days
+- **HDD** (heating degree day) = 65 °F minus the day's mean temperature, if positive. A 30 °F day
+  = 35 HDD. **CDD** is the same above 65 °F (air-conditioning demand).
+- Traders compare the **next 2 weeks' forecast** with normal. A shift colder in the forecast in
+  winter often lifts prices before anyone burns the gas: markets trade the forecast, not the
+  weather that already happened.
+- That's why the backtest's "last 7 days" weather adds little: the market already knew it.
 
 ### Ways to trade it
 | Instrument | Size | Notes |
