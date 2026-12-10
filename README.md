@@ -1,0 +1,82 @@
+# NG Trading Dashboard
+
+A learning dashboard for trading **natural gas** (Henry Hub, NYMEX `NG=F`). It gathers the evidence a trader looks at before a decision and explains each piece in plain language. It also tests whether that evidence would have made money in the past, sizes trades by risk, and keeps a paper-trading journal.
+
+> **Learning tool, not financial advice.** Natural gas often moves 3–5 % in a day. Paper-trade first.
+
+## Run it
+
+```bash
+python3 -m venv ~/ng-dashboard-env
+~/ng-dashboard-env/bin/pip install -r requirements.txt
+~/ng-dashboard-env/bin/streamlit run app.py
+```
+
+The dashboard opens at http://localhost:8501. Data is downloaded on start (and with **Refresh data**) and cached in `data/`, so the app still opens offline with the last copy.
+
+## What it shows
+
+| Tab | What it does |
+|---|---|
+| **Today** | Price, typical daily move (ATR) and next EIA report date. A score from −100 to +100 gives the bias (**BULLISH / BEARISH / WAIT**), with a table explaining each piece of evidence. Charts: price with 50/200-day averages, RSI, and score history. |
+| **Fundamentals** | US gas storage against the 5-year average and range. Average return by calendar month. |
+| **Backtest** | What following the signal would have done since a chosen date, compared with buy & hold. Choose the evidence used (technical, fundamental or all), the threshold, and long-only or long/short. |
+| **Risk calculator** | Position size so that hitting the stop-loss costs at most X % of the account. Covers UNG, NG and QG futures, and CFDs. Suggests the stop (2 × ATR) and the target (2 × the risk). |
+| **Paper journal** | Open and close practice trades with a written reason and lesson. Shows win rate, P&L and average R. Stored only in `data/journal.csv`. |
+| **Learn** | What moves gas prices, how each instrument works, how to read the indicators, and beginner risk rules. |
+
+## How the score works
+
+Each piece of evidence gives a value from −1 (bearish) to +1 (bullish). The score is their weighted average × 100.
+
+| Evidence | Group | Weight | Bullish when |
+|---|---|---|---|
+| Price vs 50-day average | technical | 1.0 | price above |
+| 50-day vs 200-day average | technical | 1.0 | 50-day above |
+| MACD histogram | technical | 0.5 | positive |
+| RSI 14 | technical | 0.5 | below 30 (oversold); bearish above 70 |
+| Storage vs 5-year average | fundamental | 1.5 | below average (−10 % → +1) |
+| Last weekly change vs 5-year norm | fundamental | 1.0 | smaller injection or bigger withdrawal than usual (20 Bcf → ±1) |
+| Seasonality of the month | fundamental | 0.5 | month rose on average in the past 10 years (+5 % → +1) |
+
+The bias is BULLISH at a score of +25 or more, BEARISH at −25 or less, and WAIT otherwise.
+
+The 5-year storage average is computed the way the EIA computes it (same calendar date in each of the previous 5 years). It is within about 0.1 % of the EIA's published value. Each storage number is used only from its release date, the Thursday after the week ends, so the backtest never sees data before it was public.
+
+## First backtest result
+
+From 2018-01-02 to 2026-12-10, long-only, all evidence, 0.05 % cost per change:
+
+| | Total | Worst drop |
+|---|---|---|
+| Following the signal | −44.6 % | −77.6 % |
+| Buy & hold NG=F | +28.8 % | −83.7 % |
+
+The technical-only and fundamental-only versions also lost money. **This simple rule set is not a trading system.** It summarises the evidence, and the decision is still yours. The rules were deliberately not tuned to improve this result: rules fitted to past data usually fail on new data (overfitting).
+
+Caveat: `NG=F` joins successive monthly contracts. The price jumps at each roll are not real gains or losses, so backtest numbers are approximate.
+
+## Data sources
+
+- Prices: Yahoo Finance through [`yfinance`](https://github.com/ranaroussi/yfinance) (`NG=F`, `UNG`).
+- Storage: [EIA Weekly Natural Gas Storage Report](https://ir.eia.gov/ngs/ngs.html): full history (`ngshistory.xls`) and next release date (`wngsr.csv`).
+
+## Structure
+
+```
+app.py                Streamlit dashboard
+ngdash/data.py        downloads + offline cache
+ngdash/indicators.py  SMA, RSI, MACD, ATR, 20-day high/low
+ngdash/fundamentals.py storage vs 5-year average, seasonality
+ngdash/signal.py      score, bias and plain-language reasons
+ngdash/backtest.py    no-look-ahead backtest
+ngdash/risk.py        position sizing
+ngdash/journal.py     paper-trading journal
+tests/                pytest (~/ng-dashboard-env/bin/python -m pytest tests)
+```
+
+## Ideas for later
+
+- Weather: heating and cooling degree-day forecasts (the main short-term driver).
+- Analysts' consensus for the weekly storage report, to measure the real surprise.
+- Testing the score as a filter (for example, only take long trades when it is not bearish) instead of as a signal.
