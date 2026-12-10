@@ -100,3 +100,31 @@ def test_weather_normal_uses_only_past_years():
     a, b = weather.add_normals(base), weather.add_normals(changed)
     assert np.allclose(a.loc["2024", "tdd_normal"], b.loc["2024", "tdd_normal"])
     assert np.allclose(a.loc["2024", "tdd_normal"].dropna(), 10.0)
+
+
+def _row(**kw):
+    base = {"Close": 3.0, "atr14": 0.1, "comp_trend_short": 1.0, "comp_trend_long": 1.0,
+            "comp_weather_forecast": 1.0, "high20": 3.0, "low20": 2.7}  # at a 20-day high
+    base.update(kw)
+    return pd.Series(base)
+
+
+def test_decision_all_pass_gives_paper_long():
+    from ngdash import decision
+    d = decision.evaluate(_row(), 60, "2026-12-07", "2026-12-17", 10_000, 1, 1, "share")
+    assert d["verdict"] == "PAPER LONG" and d["passed"] == 5
+    assert d["stop"] == 2.8 and d["target"] == 3.4 and d["units"] == 500
+
+
+def test_decision_blocks_mixed_evidence_and_report_day():
+    from ngdash import decision
+    d = decision.evaluate(_row(comp_weather_forecast=-1.0), -15, "2026-12-10", "2026-12-10",
+                          10_000, 1, 1, "share")
+    assert d["verdict"] == "NO TRADE"
+    assert "evidence is mixed" in d["headline"] and "report is due today" in d["headline"]
+
+
+def test_decision_blocks_target_behind_recent_high():
+    from ngdash import decision
+    d = decision.evaluate(_row(high20=3.2), 60, "2026-12-07", "2026-12-17", 10_000, 1, 1)
+    assert d["verdict"] == "NO TRADE" and "high blocks the target" in d["headline"]

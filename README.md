@@ -16,9 +16,23 @@ The dashboard opens at http://localhost:8501. Data is downloaded on start (and w
 
 ## What it shows
 
+At the top, every visit starts with **today's decision**. A panel runs 6 checks and shows ✓ or ✕ for each, then a verdict: **NO TRADE**, **PAPER LONG** or **PAPER SHORT**. When a trade passes, the panel also shows entry, stop, target and size.
+
+| # | Check | Passes when |
+|---|---|---|
+| 1 | Clear bias | the score is BULLISH or BEARISH, not WAIT |
+| 2 | Trend and weather agree | the price trend and the 14-day weather forecast both point the bias's way |
+| 3 | No storage report risk | the EIA report is not today or tomorrow |
+| 4 | Risk fits your account | at least 1 unit fits the risk limit with a stop 2 × ATR away |
+| 5 | Room to the target | no recent 20-day high or low blocks the 2R target |
+| 6 | Reason in the journal | reminder only |
+
+Next to it are a score gauge (−100 to +100) and a row of key numbers: price, daily move, storage, weather and the next report. Account size, risk % and instrument are set once in the sidebar (**My trading setup**).
+
+
 | Tab | What it does |
 |---|---|
-| **Today** | Price, typical daily move (ATR) and next EIA report date. A score from −100 to +100 gives the bias (**BULLISH / BEARISH / WAIT**), with a table explaining each piece of evidence. Charts: price with 50/200-day averages, RSI, and score history. |
+| **Evidence & chart** | Each piece of evidence behind the score, explained, with a bullish or bearish label. Charts: price with 50/200-day averages, RSI, and score history. |
 | **Weather** | Gas-weighted heating and cooling degree days for 11 US cities: the last 45 days observed and the 16-day forecast, compared with the 10-year normal. |
 | **Storage & seasons** | US gas storage against the 5-year average and range. Average return by calendar month. |
 | **Backtest** | What following the signal would have done since a chosen date, compared with buy & hold. Choose the evidence used (technical, fundamental or all), the threshold, and long-only or long/short. |
@@ -70,11 +84,12 @@ Caveat: `NG=F` joins successive monthly contracts. The price jumps at each roll 
 ## Structure
 
 ```
-app.py                Streamlit dashboard
+app.py                Streamlit dashboard (dark theme in .streamlit/config.toml)
 ngdash/data.py        downloads + offline cache
 ngdash/indicators.py  SMA, RSI, MACD, ATR, 20-day high/low
 ngdash/fundamentals.py storage vs 5-year average, seasonality
 ngdash/weather.py     degree days, 10-year normals, forecast vs normal
+ngdash/decision.py    the 6-check decision panel
 ngdash/signal.py      score, bias and plain-language reasons
 ngdash/backtest.py    no-look-ahead backtest
 ngdash/risk.py        position sizing

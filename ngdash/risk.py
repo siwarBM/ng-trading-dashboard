@@ -23,7 +23,7 @@ def position_size(account, risk_pct, entry, stop, multiplier, target=None):
     side = "LONG" if stop < entry else "SHORT"
     risk_money = account * risk_pct / 100
     loss_per_unit = abs(entry - stop) * multiplier
-    units = math.floor(risk_money / loss_per_unit)
+    units = math.floor(risk_money / loss_per_unit + 1e-9)  # 499.999... from float math is 500
     out = {
         "side": side, "risk_money": round(risk_money, 2), "loss_per_unit": round(loss_per_unit, 2),
         "units": units, "actual_risk": round(units * loss_per_unit, 2),

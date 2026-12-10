@@ -1,0 +1,13 @@
+# Dark "trading desk" theme. Colours are repeated in app.py (TOKENS) for charts and HTML.
+[theme]
+base = "dark"
+primaryColor = "#5b9cff"
+backgroundColor = "#0b1220"
+secondaryBackgroundColor = "#131c2e"
+textColor = "#e7ecf4"
+borderColor = "#22304a"
+showWidgetBorder = true
+baseRadius = "small"
+
+[browser]
+gatherUsageStats = false
