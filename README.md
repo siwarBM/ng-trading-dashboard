@@ -4,6 +4,31 @@ A learning dashboard for trading **natural gas** (Henry Hub, NYMEX `NG=F`). It g
 
 > **Learning tool, not financial advice.** Natural gas often moves 3–5 % in a day. Paper-trade first.
 
+## Screenshots
+
+*Captured on 10 Dec 2026, an EIA report day with mixed signals, so the answer is "don't trade".*
+
+**Simple view (default).** One answer in plain words, four cards and a lesson of the day.
+
+![Simple view: today's answer, four cards and a 3-month chart](docs/img/simple.png)
+
+**Expert mode.** The 6-check decision panel, score gauge, key numbers and the evidence behind the score.
+
+![Expert mode: decision checklist, gauge and evidence table](docs/img/expert.png)
+
+<table>
+<tr>
+<td width="62%"><b>Weather.</b> Gas-weighted heating and cooling demand: observed, 16-day forecast and the 10-year normal.<br><img src="docs/img/weather.png" alt="Weather tab: degree days against normal"></td>
+<td width="38%"><b>On a phone.</b> The simple view stacks into one column.<br><img src="docs/img/mobile.png" alt="Simple view on a phone"></td>
+</tr>
+</table>
+
+**Backtest.** Following the signal would have lost money since 2018. The dashboard shows this plainly instead of hiding it.
+
+![Backtest tab: strategy against buy and hold](docs/img/backtest.png)
+
+Regenerate the screenshots with `scripts/screenshots.py` while the app is running (needs `pip install playwright && python -m playwright install chromium`).
+
 ## Run it
 
 ```bash
@@ -70,18 +95,20 @@ The bias is BULLISH at a score of +25 or more, BEARISH at −25 or less, and WAI
 
 The 5-year storage average is computed the way the EIA computes it (same calendar date in each of the previous 5 years). It is within about 0.1 % of the EIA's published value. Each storage number is used only from its release date, the Thursday after the week ends, so the backtest never sees data before it was public.
 
-## First backtest result
+## Backtest result
 
-From 2018-01-02 to 2026-12-10, long-only, all evidence, 0.05 % cost per change:
+From 2018-01-02 to 2026-12-10, long-only, 0.05 % cost per change. Buy & hold NG=F returned **+29.0 %** (worst drop −83.7 %).
 
-| | Total | Worst drop |
-|---|---|---|
-| Following the signal | −44.6 % | −77.6 % |
-| Buy & hold NG=F | +28.8 % | −83.7 % |
+| Evidence used | Total | Worst drop | Trades | Win rate |
+|---|---|---|---|---|
+| All | −61.0 % | −76.0 % | 63 | 32 % |
+| Technical only | −46.8 % | −77.7 % | 36 | 19 % |
+| Fundamental only | −39.8 % | −67.5 % | 38 | 37 % |
+| Weather only | −77.5 % | −78.9 % | 101 | 43 % |
 
-The technical-only and fundamental-only versions also lost money. **This simple rule set is not a trading system.** It summarises the evidence, and the decision is still yours. The rules were deliberately not tuned to improve this result: rules fitted to past data usually fail on new data (overfitting).
+Every version lost money while buy & hold gained. **This simple rule set is not a trading system.** It summarises the evidence, and the decision is still yours. The rules were deliberately not tuned to improve this result: rules fitted to past data usually fail on new data (overfitting).
 
-Weather from 2019 to 2026, long-only, lost 77.5 %, while buy & hold gained 30.5 %. In the backtest, weather can only use the *past* 7 days, because old 14-day forecasts are not archived. The market already knows past weather, so this result is expected. The forecast, which is what traders actually watch, enters the score for today only.
+In the backtest, weather can only use the *past* 7 days, because old 14-day forecasts are not archived. The market already knows past weather, so its poor result is expected. The forecast, which is what traders actually watch, enters the score for today only.
 
 Caveat: `NG=F` joins successive monthly contracts. The price jumps at each roll are not real gains or losses, so backtest numbers are approximate.
 

@@ -34,7 +34,7 @@ st.markdown("""
 .stApp h1, .stApp h2, .stApp h3, .stApp h4 {
   font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-.block-container { padding-top: 1.6rem; max-width: 1500px; }
+.block-container { padding-top: 3.2rem; max-width: 1500px; }
 [data-testid="stMetric"] { background: %(panel)s; border: 1px solid %(line)s; border-radius: 8px;
   padding: .7rem .9rem; height: 100%%; }
 [data-testid="stMetricValue"] { font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -106,6 +106,11 @@ table.evidence td.num { font-family: "IBM Plex Mono", monospace; font-variant-nu
 .lesson { margin-top: .6rem; padding: .9rem 1.1rem; border-radius: 8px; background: %(panel)s;
   border-left: 4px solid %(warn)s; max-width: 60rem; }
 .lesson .t { font-weight: 700; margin-bottom: .2rem; }
+@media (max-width: 640px) {
+  .answer { flex-direction: column; gap: .6rem; padding: 1rem; }
+  .answer .light { width: 2rem; height: 2rem; }
+  .answer .say { font-size: 1.5rem; }
+}
 .section-title { font-size: 1.05rem; font-weight: 600; margin: 1.2rem 0 .4rem; }
 </style>
 """ % TOKENS, unsafe_allow_html=True)
@@ -117,9 +122,13 @@ def style(fig, height=None, title=None):
         template="plotly_dark", paper_bgcolor=TOKENS["panel"], plot_bgcolor=TOKENS["panel"],
         font=dict(family="IBM Plex Sans, sans-serif", color=TOKENS["text"], size=12),
         hoverlabel=dict(font_family="IBM Plex Mono, monospace", bgcolor=TOKENS["bg"]),
-        margin=dict(l=12, r=12, t=48 if (title or fig.layout.title.text) else 16, b=12),
-        legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, bgcolor="rgba(0,0,0,0)"),
     )
+    # legend below the plot, so it never collides with the title
+    fig.update_layout(legend=dict(orientation="h", y=-0.12, yanchor="top", x=0,
+                                  bgcolor="rgba(0,0,0,0)"))
+    if fig.layout.margin.l is None:
+        fig.update_layout(margin=dict(l=12, r=12, t=48 if (title or fig.layout.title.text) else 16,
+                                      b=12))
     fig.update_xaxes(gridcolor=TOKENS["line"], zeroline=False, linecolor=TOKENS["line"])
     fig.update_yaxes(gridcolor=TOKENS["line"], zeroline=False, linecolor=TOKENS["line"])
     if height:
@@ -306,26 +315,26 @@ with col_gauge:
             steps=[dict(range=[-100, -signal.THRESHOLD], color="rgba(239,90,90,.35)"),
                    dict(range=[-signal.THRESHOLD, signal.THRESHOLD], color="rgba(138,151,173,.18)"),
                    dict(range=[signal.THRESHOLD, 100], color="rgba(47,191,113,.35)")])))
-    g.update_layout(height=250)
+    g.update_layout(height=250, margin=dict(l=40, r=40, t=50, b=10))
     chart(g)
     st.caption("Bearish ≤ −%d · Wait · Bullish ≥ +%d" % (signal.THRESHOLD, signal.THRESHOLD))
 
 k = st.columns(5)
 k[0].metric("NG=F close", "%.3f" % today["Close"], "%+.2f%% today" % chg)
 k[1].metric("Daily move (ATR 14)", "%.3f" % today["atr14"],
-            "%.1f%% of price" % (100 * today["atr14"] / today["Close"]), delta_color="off")
+            "%.1f%% of price" % (100 * today["atr14"] / today["Close"]), delta_color="off", delta_arrow="off")
 last_st = storage.iloc[-1]
 k[2].metric("Storage vs 5-yr avg", "%+.1f%%" % last_st["vs_avg5_pct"],
-            "%.0f Bcf" % last_st["total_bcf"], delta_color="off")
+            "%.0f Bcf" % last_st["total_bcf"], delta_color="off", delta_arrow="off")
 if ws:
     k[3].metric("Weather next 14 days", "%+.0f DD" % ws["next14_diff"],
                 "vs normal · %s" % ("colder/hotter" if ws["next14_diff"] > 0 else "milder"),
-                delta_color="off")
+                delta_color="off", delta_arrow="off")
 else:
-    k[3].metric("Weather next 14 days", "–", "unavailable", delta_color="off")
+    k[3].metric("Weather next 14 days", "–", "unavailable", delta_color="off", delta_arrow="off")
 k[4].metric("Next EIA report",
             next_release.strftime("%a %d %b") if next_release is not None else "Thursday",
-            "10:30 New York time", delta_color="off")
+            "10:30 NY time", delta_color="off", delta_arrow="off")
 
 tab_today, tab_wx, tab_fund, tab_bt, tab_risk, tab_journal, tab_learn = st.tabs(
     ["Evidence & chart", "Weather", "Storage & seasons", "Backtest", "Risk calculator",
@@ -418,12 +427,12 @@ with tab_wx:
                   "%+.0f vs normal (%.0f)" % (ws["next14_diff"], ws["next14_normal"]))
         c2.metric("Last 7 days: actual demand", "%.0f degree days" % ws["past7_tdd"],
                   "%+.0f vs normal (%.0f)" % (ws["past7_diff"], ws["past7_normal"]))
-        verdict = ("colder/hotter than normal: more gas demand (bullish)" if ws["next14_diff"] > 10
-                   else "milder than normal: less gas demand (bearish)" if ws["next14_diff"] < -10
-                   else "close to normal: little weather effect")
+        verdict = ("colder/hotter → more demand" if ws["next14_diff"] > 10
+                   else "milder → less demand" if ws["next14_diff"] < -10
+                   else "close to normal")
         c3.metric("Forecast reading", "🟢 Bullish" if ws["next14_diff"] > 10 else
                   "🔴 Bearish" if ws["next14_diff"] < -10 else "⚪ Neutral",
-                  verdict, delta_color="off")
+                  verdict, delta_color="off", delta_arrow="off")
 
         today_ts = pd.Timestamp(date.today())
         w = wx[wx.index >= today_ts - pd.Timedelta(days=45)].dropna(subset=["tdd"])
@@ -438,7 +447,7 @@ with tab_wx:
         fig.add_vline(x=today_ts, line_dash="dot", line_color=C_AVG)
         fig.update_layout(height=380, title="Daily gas-weighted degree days (HDD + CDD)",
                           yaxis_title="degree days", hovermode="x unified", bargap=0.15,
-                          margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=1.1))
+                          margin=dict(l=10, r=10, t=40, b=60))
         chart(fig)
 
         fc_temps = wx[(wx.index > today_ts) & (wx.index <= today_ts + pd.Timedelta(days=14))]
@@ -457,11 +466,11 @@ with tab_fund:
     last = storage.iloc[-1]
     c1, c2, c3 = st.columns(3)
     c1.metric("US gas in storage", "%.0f Bcf" % last["total_bcf"],
-              "week ending %s" % last["week_ending"].strftime("%d %b %Y"), delta_color="off")
+              "week ending %s" % last["week_ending"].strftime("%d %b %Y"), delta_color="off", delta_arrow="off")
     c2.metric("vs 5-year average", "%+.1f%%" % last["vs_avg5_pct"],
-              "%.0f Bcf avg" % last["avg5_bcf"], delta_color="off")
+              "%.0f Bcf avg" % last["avg5_bcf"], delta_color="off", delta_arrow="off")
     c3.metric("Last weekly change", "%+.0f Bcf" % last["change_bcf"],
-              "5-yr norm %+.0f Bcf" % last["avg5_change_bcf"], delta_color="off")
+              "5-yr norm %+.0f Bcf" % last["avg5_change_bcf"], delta_color="off", delta_arrow="off")
 
     s = storage[storage["week_ending"] >= storage["week_ending"].max() - pd.DateOffset(years=2)]
     fig = go.Figure()
@@ -475,7 +484,7 @@ with tab_fund:
                              line=dict(color=C_NOW, width=2.5)))
     fig.update_layout(height=420, title="US natural gas storage (Lower 48), last 2 years",
                       yaxis_title="Bcf", hovermode="x unified",
-                      margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h", y=1.1))
+                      margin=dict(l=10, r=10, t=40, b=60))
     chart(fig)
     st.caption("Storage fills from April to October (injections) and empties from November "
                "to March (withdrawals). Below the grey band = unusually tight = supportive for "
@@ -513,10 +522,10 @@ with tab_bt:
 
     m = st.columns(5)
     m[0].metric("Strategy total", "%+.1f%%" % summary["strategy_total_pct"],
-                "%+.1f%%/yr" % summary["strategy_cagr_pct"], delta_color="off")
+                "%+.1f%%/yr" % summary["strategy_cagr_pct"], delta_color="off", delta_arrow="off")
     m[1].metric("Buy & hold total", "%+.1f%%" % summary["buy_hold_total_pct"])
     m[2].metric("Worst drop (strategy)", "%.1f%%" % summary["strategy_max_dd_pct"],
-                "buy & hold %.1f%%" % summary["buy_hold_max_dd_pct"], delta_color="off")
+                "buy & hold %.1f%%" % summary["buy_hold_max_dd_pct"], delta_color="off", delta_arrow="off")
     m[3].metric("Trades / win rate", "%d / %s" % (summary["trades"], "%.0f%%" % summary["win_rate_pct"]
                                                  if summary["win_rate_pct"] is not None else "–"))
     m[4].metric("Time in market", "%.0f%%" % summary["time_in_market_pct"])
@@ -527,8 +536,7 @@ with tab_bt:
     fig.add_trace(go.Scatter(x=daily.index, y=daily["buy_hold"], name="Buy & hold",
                              line=dict(color=C_AVG, width=2, dash="dash")))
     fig.update_layout(height=380, title="Growth of $1 (%s)" % summary["period"],
-                      yaxis_title="$", hovermode="x unified", margin=dict(l=10, r=10, t=40, b=10),
-                      legend=dict(orientation="h", y=1.1))
+                      yaxis_title="$", hovermode="x unified", margin=dict(l=10, r=10, t=40, b=60))
     chart(fig)
 
     if summary["strategy_total_pct"] < summary["buy_hold_total_pct"]:
@@ -578,11 +586,11 @@ with tab_risk:
             m[0].metric("Size", "%d %s%s" % (r["units"], spec["unit"],
                                               "s" if r["units"] != 1 else ""))
             m[1].metric("Loss if stopped", "$%s" % format(r["actual_risk"], ",.2f"),
-                        "max allowed $%s" % format(r["risk_money"], ",.2f"), delta_color="off")
+                        "max allowed $%s" % format(r["risk_money"], ",.2f"), delta_color="off", delta_arrow="off")
             m[2].metric("Gain at target", "$%s" % format(r.get("potential_gain", 0), ",.2f"),
-                        "reward/risk %.1f" % r.get("reward_risk", 0), delta_color="off")
+                        "reward/risk %.1f" % r.get("reward_risk", 0), delta_color="off", delta_arrow="off")
             m[3].metric("Position value", "$%s" % format(r["position_value"], ",.0f"),
-                        "stop %.1f%% away" % r["stop_distance_pct"], delta_color="off")
+                        "stop %.1f%% away" % r["stop_distance_pct"], delta_color="off", delta_arrow="off")
             if r["units"] == 0:
                 st.error("Even 1 %s would risk $%s, more than your limit. This instrument is too "
                          "big for this account and risk level: choose a smaller one (UNG, CFD) "
